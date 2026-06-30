@@ -59,7 +59,7 @@ class NotificationService {
 
     // v20+ : initialize() artık named parametreli
     await _plugin.initialize(
-      const InitializationSettings(
+      settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
