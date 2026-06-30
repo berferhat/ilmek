@@ -14,7 +14,7 @@ jobs:
       - name: Kodu çek
         uses: actions/checkout@v4
 
-      - name: Java 17 kur (Gradle 8 için zorunlu)
+      - name: Java 17 kur
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -29,7 +29,7 @@ jobs:
       - name: Flutter sürümü
         run: flutter --version
 
-      # lib/ ve pubspec.yaml korunarak yalnızca android/ üretilir
+      # lib/ ve pubspec.yaml korunarak android/ üretilir
       - name: Android platform oluştur
         run: |
           cp pubspec.yaml pubspec.yaml.bak
@@ -53,22 +53,20 @@ jobs:
               content = content.replace('<application', perms + '    <application', 1)
           with open(path, 'w') as f:
               f.write(content)
-          print('AndroidManifest.xml guncellendi')
+          print('Manifest guncellendi')
           PYEOF
 
       - name: Bağımlılıkları kur
         run: flutter pub get
 
-      - name: Hive adapter üret
-        run: dart run build_runner build --delete-conflicting-outputs
-
+      # habit.g.dart repoda mevcut — build_runner gerekmez
       - name: APK derle
         run: flutter build apk --release --no-tree-shake-icons
 
       - name: APK boyutu
         run: ls -lh build/app/outputs/flutter-apk/app-release.apk
 
-      - name: APK indir (artifact)
+      - name: APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ilmek-apk
