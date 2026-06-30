@@ -14,65 +14,61 @@ jobs:
       - name: Kodu çek
         uses: actions/checkout@v4
 
-      - name: Flutter kur
+      - name: Java 17 kur (Gradle 8 için zorunlu)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Flutter kur (en son stable)
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.22.3'
           channel: 'stable'
           cache: true
 
-      - name: Flutter sürümünü doğrula
+      - name: Flutter sürümü
         run: flutter --version
 
-      # lib/ ve pubspec.yaml'ı koruyarak sadece android/ klasörünü üret
-      - name: Android platform dosyalarını oluştur
-        run: flutter create --org com.example --project-name ilmek --platforms android --no-pub .
-
-      # flutter create'in ürettiği basit main.dart'ı bizimkiyle geri yaz
-      - name: Orijinal main.dart'ı geri yükle
+      # lib/ ve pubspec.yaml korunarak yalnızca android/ üretilir
+      - name: Android platform oluştur
         run: |
-          git checkout -- lib/main.dart || true
+          cp pubspec.yaml pubspec.yaml.bak
+          cp -r lib lib_bak
+          flutter create --org com.example --project-name ilmek --platforms android --no-pub .
+          rm -rf lib && mv lib_bak lib
+          cp pubspec.yaml.bak pubspec.yaml
 
-      # AndroidManifest.xml'e bildirim izinlerini ekle
       - name: Android izinlerini ekle
         run: |
           python3 << 'PYEOF'
-          import re
-
           path = 'android/app/src/main/AndroidManifest.xml'
           with open(path, 'r') as f:
               content = f.read()
-
           perms = (
               '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n'
               '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n'
-              '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n'
+              '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n\n'
           )
-
           if 'POST_NOTIFICATIONS' not in content:
-              content = content.replace('<application', perms + '\n    <application', 1)
-
+              content = content.replace('<application', perms + '    <application', 1)
           with open(path, 'w') as f:
               f.write(content)
-
           print('AndroidManifest.xml guncellendi')
           PYEOF
 
       - name: Bağımlılıkları kur
         run: flutter pub get
 
-      - name: Hive adapter üret (habit.g.dart)
+      - name: Hive adapter üret
         run: dart run build_runner build --delete-conflicting-outputs
 
-      - name: APK üret
+      - name: APK derle
         run: flutter build apk --release --no-tree-shake-icons
 
-      - name: APK bilgisi
-        run: |
-          ls -lh build/app/outputs/flutter-apk/app-release.apk
-          echo "APK hazır!"
+      - name: APK boyutu
+        run: ls -lh build/app/outputs/flutter-apk/app-release.apk
 
-      - name: APK'yı artifact olarak yükle
+      - name: APK indir (artifact)
         uses: actions/upload-artifact@v4
         with:
           name: ilmek-apk

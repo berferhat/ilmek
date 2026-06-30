@@ -7,13 +7,7 @@ import '../data/models/habit.dart';
 import '../data/models/period_type.dart';
 
 /// Yerel bildirim işlemlerini yöneten servis.
-///
-/// Kullanım:
-/// ```dart
-/// final service = NotificationService();
-/// await service.initialize();
-/// await service.scheduleHabitReminder(habit);
-/// ```
+/// flutter_local_notifications ^22.0.1 (named-parameter API)
 class NotificationService {
   NotificationService._();
   static final NotificationService instance = NotificationService._();
@@ -23,15 +17,13 @@ class NotificationService {
 
   bool _initialized = false;
 
-  // ── Android Bildirim Kanalı ──────────────────────────────────────────────────
+  // ── Kanal sabitleri ──────────────────────────────────────────────────────────
 
-  static const _channelId = 'ilmek_reminders';
+  static const _channelId   = 'ilmek_reminders';
   static const _channelName = 'İlmek Hatırlatıcıları';
-  static const _channelDesc =
-      'Alışkanlık takibi için günlük hatırlatmalar';
+  static const _channelDesc = 'Alışkanlık takibi için günlük hatırlatmalar';
 
-  static const AndroidNotificationDetails _androidDetails =
-      AndroidNotificationDetails(
+  static const _androidDetails = AndroidNotificationDetails(
     _channelId,
     _channelName,
     channelDescription: _channelDesc,
@@ -42,14 +34,13 @@ class NotificationService {
     playSound: true,
   );
 
-  static const DarwinNotificationDetails _iosDetails =
-      DarwinNotificationDetails(
+  static const _iosDetails = DarwinNotificationDetails(
     presentAlert: true,
     presentBadge: true,
     presentSound: true,
   );
 
-  static const NotificationDetails _notifDetails = NotificationDetails(
+  static const _notifDetails = NotificationDetails(
     android: _androidDetails,
     iOS: _iosDetails,
   );
@@ -59,68 +50,55 @@ class NotificationService {
   Future<void> initialize() async {
     if (_initialized) return;
 
-    // Timezone verilerini yükle
     tz_data.initializeTimeZones();
-
-    // Sistem saatine göre yerel timezone'u belirle
     try {
-      final localTz = _guessLocalTimezone();
-      tz.setLocalLocation(tz.getLocation(localTz));
+      tz.setLocalLocation(tz.getLocation(_guessTimezone()));
     } catch (_) {
       tz.setLocalLocation(tz.getLocation('Europe/Istanbul'));
     }
 
-    const androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
-    const iosSettings = DarwinInitializationSettings(
-      requestAlertPermission: false, // izin ayrıca isteniyor
-      requestBadgePermission: false,
-      requestSoundPermission: false,
-    );
-
+    // v20+ : initialize() artık named parametreli
     await _plugin.initialize(
-      const InitializationSettings(
-        android: androidSettings,
-        iOS: iosSettings,
+      initializationSettings: const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
       ),
-      onDidReceiveNotificationResponse: _onNotificationTap,
+      onDidReceiveNotificationResponse: _onTap,
     );
 
     _initialized = true;
-    debugPrint('[NotificationService] Başlatıldı.');
+    debugPrint('[Notification] Başlatıldı.');
   }
 
-  // ── İzin İsteme ──────────────────────────────────────────────────────────────
+  // ── İzin ────────────────────────────────────────────────────────────────────
 
-  /// Android 13+ ve iOS için bildirim izni ister.
-  /// [true] → izin verildi, [false] → reddedildi.
   Future<bool> requestPermissions() async {
-    // iOS
-    final iosGranted = await _plugin
+    final ios = await _plugin
         .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin>()
         ?.requestPermissions(alert: true, badge: true, sound: true);
 
-    // Android 13+
-    final androidGranted = await _plugin
+    final android = await _plugin
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>()
         ?.requestNotificationsPermission();
 
-    return (iosGranted ?? true) && (androidGranted ?? true);
+    return (ios ?? true) && (android ?? true);
   }
 
-  // ── Zamanlama ────────────────────────────────────────────────────────────────
+  // ── Planlama ─────────────────────────────────────────────────────────────────
 
-  /// [habit.reminderTime] null ise işlem yapmaz.
-  /// Günlük + Haftalık periyotlar için her gün belirlenen saatte,
-  /// saatlik periyot için her N saatte bir bildirim planlar.
   Future<void> scheduleHabitReminder(Habit habit) async {
     if (habit.reminderTime == null) return;
-    await _ensureInitialized();
+    await _ensureInit();
 
     final id = _notifId(habit.id);
-    await _plugin.cancel(id); // Önceki planlamayı temizle
+    // v20+: cancel() named parametreli
+    await _plugin.cancel(id: id);
 
     switch (habit.periodType) {
       case PeriodType.daily:
@@ -132,10 +110,8 @@ class NotificationService {
           minute: habit.reminderTime!.minute,
         );
       case PeriodType.hourly:
-        await _scheduleHourlyInterval(id: id, habit: habit);
+        await _scheduleHourly(id: id, habit: habit);
     }
-
-    debugPrint('[NotificationService] Planlandı: ${habit.name} (id=$id)');
   }
 
   Future<void> _scheduleDailyAt({
@@ -145,92 +121,73 @@ class NotificationService {
     required int minute,
   }) async {
     final now = tz.TZDateTime.now(tz.local);
-    var scheduledDate = tz.TZDateTime(
-      tz.local,
-      now.year, now.month, now.day, hour, minute,
-    );
-
-    // Bugünkü saat geçmişse yarına ata
-    if (scheduledDate.isBefore(now)) {
-      scheduledDate = scheduledDate.add(const Duration(days: 1));
+    var scheduled = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+    if (scheduled.isBefore(now)) {
+      scheduled = scheduled.add(const Duration(days: 1));
     }
 
+    // v20+: zonedSchedule() named parametreli
     await _plugin.zonedSchedule(
-      id,
-      'İlmek zamanı! 🔗',
-      '"${habit.name}" için zamanı geldi. İlmek at!',
-      scheduledDate,
-      _notifDetails,
+      id: id,
+      title: 'İlmek zamanı! 🔗',
+      body: '"${habit.name}" için zamanı geldi. İlmek at!',
+      scheduledDate: scheduled,
+      notificationDetails: _notifDetails,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.time, // her gün tekrar
+      matchDateTimeComponents: DateTimeComponents.time,
     );
   }
 
-  Future<void> _scheduleHourlyInterval({
+  Future<void> _scheduleHourly({
     required int id,
     required Habit habit,
   }) async {
     final interval = habit.intervalHours ?? 1;
-    // Bir sonraki slot başlangıcını hesapla
     final now = tz.TZDateTime.now(tz.local);
-    final startDiff = now.difference(
-      tz.TZDateTime.from(habit.startDate, tz.local),
-    );
-    final slotsElapsed = (startDiff.inHours / interval).floor();
-    final nextSlot = tz.TZDateTime.from(habit.startDate, tz.local)
-        .add(Duration(hours: (slotsElapsed + 1) * interval));
+    final start = tz.TZDateTime.from(habit.startDate, tz.local);
+    final elapsed = now.difference(start).inHours;
+    final nextSlot = start.add(Duration(hours: ((elapsed / interval).floor() + 1) * interval));
 
     await _plugin.zonedSchedule(
-      id,
-      'İlmek zamanı! ⏱️',
-      '"${habit.name}" — ${interval} saatlik periyodun geldi.',
-      nextSlot,
-      _notifDetails,
+      id: id,
+      title: 'İlmek zamanı! ⏱️',
+      body: '"${habit.name}" — ${interval} saatlik periyodun geldi.',
+      scheduledDate: nextSlot,
+      notificationDetails: _notifDetails,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   }
 
   // ── İptal ────────────────────────────────────────────────────────────────────
 
-  /// Belirli bir alışkanlığın bildirimini iptal eder.
-  Future<void> cancelHabitReminder(String habitId) async {
-    await _plugin.cancel(_notifId(habitId));
-    debugPrint('[NotificationService] İptal edildi: $habitId');
-  }
+  Future<void> cancelHabitReminder(String habitId) async =>
+      _plugin.cancel(id: _notifId(habitId));
 
-  /// Tüm planlanmış bildirimleri iptal eder.
-  Future<void> cancelAll() async {
-    await _plugin.cancelAll();
-    debugPrint('[NotificationService] Tüm bildirimler iptal edildi.');
-  }
+  Future<void> cancelAll() => _plugin.cancelAll();
 
   // ── Yardımcılar ──────────────────────────────────────────────────────────────
 
-  Future<void> _ensureInitialized() async {
+  Future<void> _ensureInit() async {
     if (!_initialized) await initialize();
   }
 
-  /// Alışkanlık UUID'sini int notification ID'ye çevirir (pozitif, 32-bit sınırlı).
   static int _notifId(String habitId) =>
       habitId.hashCode.abs() % 2147483647;
 
-  static void _onNotificationTap(NotificationResponse response) {
-    // Bildirime tıklanınca yapılacak işlem.
-    // Adım 8'de Navigator ile ilgili alışkanlığa yönlendirme eklenebilir.
-    debugPrint('[NotificationService] Bildirime tıklandı: ${response.payload}');
+  static void _onTap(NotificationResponse r) {
+    debugPrint('[Notification] Tıklandı: ${r.payload}');
   }
 
-  /// Sistemin UTC offset'ine göre yaklaşık timezone tahmini.
-  static String _guessLocalTimezone() {
-    final offset = DateTime.now().timeZoneOffset;
-    // Türkiye UTC+3
-    if (offset.inHours == 3) return 'Europe/Istanbul';
-    // Batı Avrupa UTC+1/+2
-    if (offset.inHours == 1) return 'Europe/London';
-    if (offset.inHours == 2) return 'Europe/Berlin';
-    // ABD
-    if (offset.inHours == -5) return 'America/New_York';
-    if (offset.inHours == -8) return 'America/Los_Angeles';
-    return 'UTC';
+  static String _guessTimezone() {
+    final h = DateTime.now().timeZoneOffset.inHours;
+    return switch (h) {
+      3  => 'Europe/Istanbul',
+      2  => 'Europe/Berlin',
+      1  => 'Europe/London',
+      0  => 'UTC',
+      -5 => 'America/New_York',
+      -8 => 'America/Los_Angeles',
+      _  => 'UTC',
+    };
   }
 }
