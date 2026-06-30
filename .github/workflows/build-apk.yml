@@ -59,39 +59,83 @@ jobs:
       - name: build.gradle desugaring ekle
         run: |
           python3 << 'PYEOF'
-          path = 'android/app/build.gradle'
+          import os
+
+          # Flutter 3.27+ Kotlin DSL kullanir (.kts), eskisi Groovy (.gradle)
+          kts_path   = 'android/app/build.gradle.kts'
+          groovy_path = 'android/app/build.gradle'
+
+          if os.path.exists(kts_path):
+              path = kts_path
+              is_kts = True
+              print(f'Kotlin DSL bulundu: {path}')
+          elif os.path.exists(groovy_path):
+              path = groovy_path
+              is_kts = False
+              print(f'Groovy DSL bulundu: {path}')
+          else:
+              # Mevcut build.gradle* dosyalarını listele
+              for root, dirs, files in os.walk('android'):
+                  for f in files:
+                      if 'build.gradle' in f:
+                          print(f'Bulunan: {os.path.join(root, f)}')
+              raise FileNotFoundError('android/app/build.gradle(.kts) bulunamadi!')
+
           with open(path, 'r') as f:
               content = f.read()
 
-          # coreLibraryDesugaringEnabled ekle
-          if 'coreLibraryDesugaringEnabled' not in content:
-              content = content.replace(
-                  'compileOptions {',
-                  'compileOptions {\n        coreLibraryDesugaringEnabled true'
-              )
-              print('coreLibraryDesugaringEnabled eklendi')
+          if is_kts:
+              # ── Kotlin DSL sözdizimi ─────────────────────────────────────
+              if 'isCoreLibraryDesugaringEnabled' not in content:
+                  content = content.replace(
+                      'compileOptions {',
+                      'compileOptions {\n        isCoreLibraryDesugaringEnabled = true'
+                  )
+                  print('isCoreLibraryDesugaringEnabled eklendi (kts)')
 
-          # Java 11 uyumluluğu
-          if 'VERSION_11' not in content and 'VERSION_1_8' in content:
-              content = content.replace('JavaVersion.VERSION_1_8', 'JavaVersion.VERSION_11')
-              print('Java versiyonu 11 yapildi')
+              if 'JavaVersion.VERSION_11' not in content:
+                  content = content.replace(
+                      'JavaVersion.VERSION_1_8', 'JavaVersion.VERSION_11'
+                  )
+                  print('Java 11 yapildi (kts)')
 
-          # kotlinOptions jvmTarget
-          if 'jvmTarget' in content and "'1.8'" in content:
-              content = content.replace("jvmTarget = '1.8'", "jvmTarget = '11'")
-              print('jvmTarget 11 yapildi')
+              if '"1.8"' in content:
+                  content = content.replace('"1.8"', '"11"')
+                  print('jvmTarget 11 yapildi (kts)')
 
-          # desugaring kütüphanesi bağımlılığı
-          if 'desugar_jdk_libs' not in content:
-              content = content.replace(
-                  'dependencies {',
-                  "dependencies {\n    coreLibraryDesugaring 'com.android.tools.desugar_jdk_libs:2.1.4'"
-              )
-              print('desugar_jdk_libs bagimlilik eklendi')
+              if 'desugar_jdk_libs' not in content:
+                  content = content.replace(
+                      'dependencies {',
+                      'dependencies {\n    coreLibraryDesugaring("com.android.tools.desugar_jdk_libs:2.1.4")'
+                  )
+                  print('desugar_jdk_libs eklendi (kts)')
+          else:
+              # ── Groovy DSL sözdizimi ─────────────────────────────────────
+              if 'coreLibraryDesugaringEnabled' not in content:
+                  content = content.replace(
+                      'compileOptions {',
+                      'compileOptions {\n        coreLibraryDesugaringEnabled true'
+                  )
+                  print('coreLibraryDesugaringEnabled eklendi (groovy)')
+
+              if 'VERSION_11' not in content and 'VERSION_1_8' in content:
+                  content = content.replace('JavaVersion.VERSION_1_8', 'JavaVersion.VERSION_11')
+                  print('Java 11 yapildi (groovy)')
+
+              if "'1.8'" in content:
+                  content = content.replace("jvmTarget = '1.8'", "jvmTarget = '11'")
+                  print('jvmTarget 11 yapildi (groovy)')
+
+              if 'desugar_jdk_libs' not in content:
+                  content = content.replace(
+                      'dependencies {',
+                      "dependencies {\n    coreLibraryDesugaring 'com.android.tools.desugar_jdk_libs:2.1.4'"
+                  )
+                  print('desugar_jdk_libs eklendi (groovy)')
 
           with open(path, 'w') as f:
               f.write(content)
-          print('build.gradle guncellendi')
+          print(f'{path} guncellendi')
           PYEOF
 
       - name: Bağımlılıkları kur
