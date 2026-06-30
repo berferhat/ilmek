@@ -27,7 +27,7 @@ dependencies:
   timezone: ^0.11.1
 
   # Tarih/saat
-  intl: ^0.19.0
+  intl: ^0.20.2
 
 dev_dependencies:
   flutter_test:
