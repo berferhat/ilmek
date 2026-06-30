@@ -56,6 +56,44 @@ jobs:
           print('Manifest guncellendi')
           PYEOF
 
+      - name: build.gradle desugaring ekle
+        run: |
+          python3 << 'PYEOF'
+          path = 'android/app/build.gradle'
+          with open(path, 'r') as f:
+              content = f.read()
+
+          # coreLibraryDesugaringEnabled ekle
+          if 'coreLibraryDesugaringEnabled' not in content:
+              content = content.replace(
+                  'compileOptions {',
+                  'compileOptions {\n        coreLibraryDesugaringEnabled true'
+              )
+              print('coreLibraryDesugaringEnabled eklendi')
+
+          # Java 11 uyumluluğu
+          if 'VERSION_11' not in content and 'VERSION_1_8' in content:
+              content = content.replace('JavaVersion.VERSION_1_8', 'JavaVersion.VERSION_11')
+              print('Java versiyonu 11 yapildi')
+
+          # kotlinOptions jvmTarget
+          if 'jvmTarget' in content and "'1.8'" in content:
+              content = content.replace("jvmTarget = '1.8'", "jvmTarget = '11'")
+              print('jvmTarget 11 yapildi')
+
+          # desugaring kütüphanesi bağımlılığı
+          if 'desugar_jdk_libs' not in content:
+              content = content.replace(
+                  'dependencies {',
+                  "dependencies {\n    coreLibraryDesugaring 'com.android.tools.desugar_jdk_libs:2.1.4'"
+              )
+              print('desugar_jdk_libs bagimlilik eklendi')
+
+          with open(path, 'w') as f:
+              f.write(content)
+          print('build.gradle guncellendi')
+          PYEOF
+
       - name: Bağımlılıkları kur
         run: flutter pub get
 
