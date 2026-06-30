@@ -3,7 +3,7 @@ name: APK Build
 on:
   push:
     branches: [ main, master ]
-  workflow_dispatch:   # Manuel tetikleme butonu
+  workflow_dispatch:
 
 jobs:
   build:
@@ -17,19 +17,62 @@ jobs:
       - name: Flutter kur
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.22.0'
+          flutter-version: '3.22.3'
           channel: 'stable'
+          cache: true
+
+      - name: Flutter sürümünü doğrula
+        run: flutter --version
+
+      # lib/ ve pubspec.yaml'ı koruyarak sadece android/ klasörünü üret
+      - name: Android platform dosyalarını oluştur
+        run: flutter create --org com.example --project-name ilmek --platforms android --no-pub .
+
+      # flutter create'in ürettiği basit main.dart'ı bizimkiyle geri yaz
+      - name: Orijinal main.dart'ı geri yükle
+        run: |
+          git checkout -- lib/main.dart || true
+
+      # AndroidManifest.xml'e bildirim izinlerini ekle
+      - name: Android izinlerini ekle
+        run: |
+          python3 << 'PYEOF'
+          import re
+
+          path = 'android/app/src/main/AndroidManifest.xml'
+          with open(path, 'r') as f:
+              content = f.read()
+
+          perms = (
+              '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n'
+              '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n'
+              '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n'
+          )
+
+          if 'POST_NOTIFICATIONS' not in content:
+              content = content.replace('<application', perms + '\n    <application', 1)
+
+          with open(path, 'w') as f:
+              f.write(content)
+
+          print('AndroidManifest.xml guncellendi')
+          PYEOF
 
       - name: Bağımlılıkları kur
         run: flutter pub get
 
-      - name: Hive adapter üret
+      - name: Hive adapter üret (habit.g.dart)
         run: dart run build_runner build --delete-conflicting-outputs
 
       - name: APK üret
-        run: flutter build apk --release
+        run: flutter build apk --release --no-tree-shake-icons
 
-      - name: APK'yı yükle (indirilebilir artifact)
+      - name: APK bilgisi
+        run: |
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          echo "APK hazır!"
+
+      - name: APK'yı artifact olarak yükle
         uses: actions/upload-artifact@v4
         with:
           name: ilmek-apk
