@@ -38,6 +38,7 @@ jobs:
           rm -rf lib && mv lib_bak lib
           cp pubspec.yaml.bak pubspec.yaml
 
+      # Bildirim izinleri AndroidManifest.xml'e eklenir
       - name: Android izinlerini ekle
         run: |
           python3 << 'PYEOF'
@@ -56,94 +57,56 @@ jobs:
           print('Manifest guncellendi')
           PYEOF
 
-      - name: build.gradle desugaring ekle
+      # flutter_local_notifications v19+ coreLibraryDesugaring gerektirir.
+      # flutter create'in oluşturduğu build.gradle.kts'i tamamen doğru içerikle üstüne yazıyoruz.
+      - name: build.gradle.kts yaz
         run: |
-          python3 << 'PYEOF'
-          import os
+          cat > android/app/build.gradle.kts << 'GRADLE_EOF'
+          plugins {
+              id("com.android.application")
+              id("kotlin-android")
+              id("dev.flutter.flutter-gradle-plugin")
+          }
 
-          # Flutter 3.27+ Kotlin DSL kullanir (.kts), eskisi Groovy (.gradle)
-          kts_path   = 'android/app/build.gradle.kts'
-          groovy_path = 'android/app/build.gradle'
+          android {
+              namespace = "com.example.ilmek"
+              compileSdk = flutter.compileSdkVersion
+              ndkVersion = flutter.ndkVersion
 
-          if os.path.exists(kts_path):
-              path = kts_path
-              is_kts = True
-              print(f'Kotlin DSL bulundu: {path}')
-          elif os.path.exists(groovy_path):
-              path = groovy_path
-              is_kts = False
-              print(f'Groovy DSL bulundu: {path}')
-          else:
-              # Mevcut build.gradle* dosyalarını listele
-              for root, dirs, files in os.walk('android'):
-                  for f in files:
-                      if 'build.gradle' in f:
-                          print(f'Bulunan: {os.path.join(root, f)}')
-              raise FileNotFoundError('android/app/build.gradle(.kts) bulunamadi!')
+              compileOptions {
+                  isCoreLibraryDesugaringEnabled = true
+                  sourceCompatibility = JavaVersion.VERSION_11
+                  targetCompatibility = JavaVersion.VERSION_11
+              }
 
-          with open(path, 'r') as f:
-              content = f.read()
+              kotlinOptions {
+                  jvmTarget = "11"
+              }
 
-          if is_kts:
-              # ── Kotlin DSL sözdizimi ─────────────────────────────────────
-              if 'isCoreLibraryDesugaringEnabled' not in content:
-                  content = content.replace(
-                      'compileOptions {',
-                      'compileOptions {\n        isCoreLibraryDesugaringEnabled = true'
-                  )
-                  print('isCoreLibraryDesugaringEnabled eklendi (kts)')
+              defaultConfig {
+                  applicationId = "com.example.ilmek"
+                  minSdk = flutter.minSdkVersion
+                  targetSdk = flutter.targetSdkVersion
+                  versionCode = flutter.versionCode
+                  versionName = flutter.versionName
+              }
 
-              if 'JavaVersion.VERSION_11' not in content:
-                  content = content.replace(
-                      'JavaVersion.VERSION_1_8', 'JavaVersion.VERSION_11'
-                  )
-                  print('Java 11 yapildi (kts)')
+              buildTypes {
+                  release {
+                      signingConfig = signingConfigs.getByName("debug")
+                  }
+              }
+          }
 
-              if '"1.8"' in content:
-                  content = content.replace('"1.8"', '"11"')
-                  print('jvmTarget 11 yapildi (kts)')
+          flutter {
+              source = "../.."
+          }
 
-              if 'desugar_jdk_libs' not in content:
-                  desugar_dep = 'coreLibraryDesugaring("com.android.tools.desugar_jdk_libs:2.1.4")'
-                  if 'dependencies {' in content:
-                      # Mevcut bloka ekle
-                      content = content.replace(
-                          'dependencies {',
-                          'dependencies {\n    ' + desugar_dep,
-                          1
-                      )
-                  else:
-                      # Blok yoksa sona ekle (Flutter 3.27+ şablonunda dependencies yoktur)
-                      content += f'\ndependencies {{\n    {desugar_dep}\n}}\n'
-                  print('desugar_jdk_libs eklendi (kts)')
-          else:
-              # ── Groovy DSL sözdizimi ─────────────────────────────────────
-              if 'coreLibraryDesugaringEnabled' not in content:
-                  content = content.replace(
-                      'compileOptions {',
-                      'compileOptions {\n        coreLibraryDesugaringEnabled true'
-                  )
-                  print('coreLibraryDesugaringEnabled eklendi (groovy)')
-
-              if 'VERSION_11' not in content and 'VERSION_1_8' in content:
-                  content = content.replace('JavaVersion.VERSION_1_8', 'JavaVersion.VERSION_11')
-                  print('Java 11 yapildi (groovy)')
-
-              if "'1.8'" in content:
-                  content = content.replace("jvmTarget = '1.8'", "jvmTarget = '11'")
-                  print('jvmTarget 11 yapildi (groovy)')
-
-              if 'desugar_jdk_libs' not in content:
-                  content = content.replace(
-                      'dependencies {',
-                      "dependencies {\n    coreLibraryDesugaring 'com.android.tools.desugar_jdk_libs:2.1.4'"
-                  )
-                  print('desugar_jdk_libs eklendi (groovy)')
-
-          with open(path, 'w') as f:
-              f.write(content)
-          print(f'{path} guncellendi')
-          PYEOF
+          dependencies {
+              coreLibraryDesugaring("com.android.tools.desugar_jdk_libs:2.1.4")
+          }
+          GRADLE_EOF
+          echo "build.gradle.kts yazildi"
 
       - name: Bağımlılıkları kur
         run: flutter pub get
