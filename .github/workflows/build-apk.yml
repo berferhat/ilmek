@@ -1,0 +1,37 @@
+name: APK Build
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:   # Manuel tetikleme butonu
+
+jobs:
+  build:
+    name: Flutter APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Kodu çek
+        uses: actions/checkout@v4
+
+      - name: Flutter kur
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.22.0'
+          channel: 'stable'
+
+      - name: Bağımlılıkları kur
+        run: flutter pub get
+
+      - name: Hive adapter üret
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: APK üret
+        run: flutter build apk --release
+
+      - name: APK'yı yükle (indirilebilir artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ilmek-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7

@@ -1,0 +1,56 @@
+name: ilmek
+description: "İlmek - Zinciri Kırma: Minimalist Alışkanlık Takip Uygulaması"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^2.5.1
+  riverpod_annotation: ^2.3.5
+
+  # Yerel veri saklama
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+
+  # Benzersiz ID üretimi
+  uuid: ^4.4.0
+
+  # Bildirim (hatırlatıcı)
+  flutter_local_notifications: ^17.2.2
+
+  # zonedSchedule için zorunlu (flutter_local_notifications bağımlılığı)
+  timezone: ^0.9.4
+
+  # Tarih/saat yardımcı araçları
+  intl: ^0.19.0
+
+  # Türkçe DatePicker / TimePicker için (SDK paketi)
+  flutter_localizations:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^4.0.0
+
+  # Hive kod üreteci
+  hive_generator: ^2.0.1
+  build_runner: ^2.4.11
+
+  # Riverpod kod üreteci
+  riverpod_generator: ^2.4.3
+  custom_lint: ^0.6.4
+  riverpod_lint: ^2.3.10
+
+flutter:
+  uses-material-design: true
+
+  # Özel yazı tipleri ilerleyen adımlarda eklenecek.
+  # fonts: []
