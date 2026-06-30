@@ -111,7 +111,7 @@ abstract final class AppTheme {
               ),
       );
 
-  static CardTheme _cardTheme(ColorScheme cs) => CardTheme(
+  static CardThemeData _cardTheme(ColorScheme cs) => CardThemeData(
         color: cs.surface,
         elevation: AppConstants.elevationCard,
         shadowColor: cs.shadow,
@@ -217,7 +217,7 @@ abstract final class AppTheme {
         ),
       );
 
-  static DialogTheme _dialogTheme(ColorScheme cs) => DialogTheme(
+  static DialogThemeData _dialogTheme(ColorScheme cs) => DialogThemeData(
         backgroundColor: cs.surface,
         elevation: AppConstants.elevationModal,
         shape: RoundedRectangleBorder(
@@ -287,12 +287,6 @@ abstract final class AppTheme {
       dividerTheme: _dividerTheme(cs),
       splashFactory: InkRipple.splashFactory,
       visualDensity: VisualDensity.comfortable,
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-        },
-      ),
     );
   }
 

@@ -84,7 +84,7 @@ class _AddHabitScreenState extends ConsumerState<AddHabitScreen> {
             intervalHours:
                 _periodType == PeriodType.hourly ? _intervalHours : null,
             weeklyDays: _periodType == PeriodType.weekly
-                ? _weeklyDays.toList()..sort()
+                ? (_weeklyDays.toList()..sort())
                 : null,
             reminderTime: reminderDt,
           );
