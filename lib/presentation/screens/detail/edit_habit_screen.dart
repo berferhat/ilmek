@@ -33,6 +33,7 @@ class _EditHabitScreenState extends ConsumerState<EditHabitScreen> {
   late DateTime _startDate;
   TimeOfDay? _reminderTime;
   late bool _reminderEnabled;
+  late bool _smartReminderEnabled;
   bool _isSaving = false;
 
   @override
@@ -45,6 +46,7 @@ class _EditHabitScreenState extends ConsumerState<EditHabitScreen> {
     _weeklyDays = h.weeklyDays.toSet();
     _startDate = h.startDate;
     _reminderEnabled = h.reminderTime != null;
+    _smartReminderEnabled = h.smartReminderEnabled;
     if (h.reminderTime != null) {
       _reminderTime = TimeOfDay(
         hour: h.reminderTime!.hour,
@@ -98,6 +100,7 @@ class _EditHabitScreenState extends ConsumerState<EditHabitScreen> {
                 ? (_weeklyDays.toList()..sort())
                 : [],
             reminderTime: reminderDt,
+            smartReminderEnabled: _smartReminderEnabled,
           );
 
       if (!mounted) return;
@@ -259,11 +262,31 @@ class _EditHabitScreenState extends ConsumerState<EditHabitScreen> {
                     : const SizedBox.shrink(),
               ),
             ),
+
+            const _Divider(),
+
+            FormSection(
+              title: 'Akıllı Hatırlatıcı',
+              subtitle: _smartSubtitle(_periodType),
+              trailing: Switch(
+                value: _smartReminderEnabled,
+                activeColor: cs.secondary,
+                onChanged: (v) => setState(() => _smartReminderEnabled = v),
+              ),
+              child: const SizedBox.shrink(),
+            ),
           ],
         ),
       ),
     );
   }
+
+  String _smartSubtitle(PeriodType p) => switch (p) {
+        PeriodType.hourly =>
+          'Her yeni periyot başladığında bildirim alırsın (ilk slot hariç)',
+        PeriodType.daily || PeriodType.weekly =>
+          'Günün son 1 saatinde (23:00) hatırlatma alırsın',
+      };
 }
 
 // ── Yeniden Kullanılan Küçük Widget'lar ──────────────────────────────────────

@@ -19,9 +19,12 @@ class NotificationService {
 
   // ── Kanal sabitleri ──────────────────────────────────────────────────────────
 
-  static const _channelId   = 'ilmek_reminders';
-  static const _channelName = 'İlmek Hatırlatıcıları';
-  static const _channelDesc = 'Alışkanlık takibi için günlük hatırlatmalar';
+  static const _channelId      = 'ilmek_reminders';
+  static const _channelName    = 'İlmek Hatırlatıcıları';
+  static const _channelDesc    = 'Alışkanlık takibi için günlük hatırlatmalar';
+  static const _smartChannelId   = 'ilmek_smart';
+  static const _smartChannelName = 'Akıllı Hatırlatıcılar';
+  static const _smartChannelDesc = 'Periyot sonu / slot başı otomatik hatırlatmalar';
 
   static const _androidDetails = AndroidNotificationDetails(
     _channelId,
@@ -34,16 +37,41 @@ class NotificationService {
     playSound: true,
   );
 
+  static const _smartAndroidDetails = AndroidNotificationDetails(
+    _smartChannelId,
+    _smartChannelName,
+    channelDescription: _smartChannelDesc,
+    importance: Importance.defaultImportance,
+    priority: Priority.defaultPriority,
+    icon: '@mipmap/ic_launcher',
+    enableVibration: false,
+    playSound: false,
+  );
+
   static const _iosDetails = DarwinNotificationDetails(
     presentAlert: true,
     presentBadge: true,
     presentSound: true,
   );
 
+  static const _smartIosDetails = DarwinNotificationDetails(
+    presentAlert: true,
+    presentBadge: false,
+    presentSound: false,
+  );
+
   static const _notifDetails = NotificationDetails(
     android: _androidDetails,
     iOS: _iosDetails,
   );
+
+  static const _smartNotifDetails = NotificationDetails(
+    android: _smartAndroidDetails,
+    iOS: _smartIosDetails,
+  );
+
+  /// Her saatlik ilmek için kaç slot önceden planlanır.
+  static const _hourlySlotCount = 12;
 
   // ── Başlatma ─────────────────────────────────────────────────────────────────
 
@@ -70,6 +98,30 @@ class NotificationService {
       onDidReceiveNotificationResponse: _onTap,
     );
 
+    // Android kanallarını önceden oluştur. Uygulama kapalıyken zamanlanan
+    // bildirimlerin görünmesi için kanalın doğru önemde var olması gerekir.
+    final androidImpl = _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    await androidImpl?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        _channelId,
+        _channelName,
+        description: _channelDesc,
+        importance: Importance.high,
+        playSound: true,
+        enableVibration: true,
+      ),
+    );
+    await androidImpl?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        _smartChannelId,
+        _smartChannelName,
+        description: _smartChannelDesc,
+        importance: Importance.high,
+      ),
+    );
+
     _initialized = true;
     debugPrint('[Notification] Başlatıldı.');
   }
@@ -82,12 +134,38 @@ class NotificationService {
             IOSFlutterLocalNotificationsPlugin>()
         ?.requestPermissions(alert: true, badge: true, sound: true);
 
-    final android = await _plugin
+    final androidImpl = _plugin
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
+            AndroidFlutterLocalNotificationsPlugin>();
+
+    final android = await androidImpl?.requestNotificationsPermission();
+
+    // Android 12+ : tam zamanlı (exact) alarm izni ayrı istenir.
+    // USE_EXACT_ALARM ile otomatik verilir; yine de garanti için isteriz.
+    try {
+      await androidImpl?.requestExactAlarmsPermission();
+    } catch (e) {
+      debugPrint('[Notification] Exact alarm izni istenemedi: $e');
+    }
 
     return (ios ?? true) && (android ?? true);
+  }
+
+  /// Cihazda tam zamanlı alarm kurulabilir mi?
+  Future<bool> _canScheduleExact() async {
+    final androidImpl = _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl == null) return true; // iOS vb.
+    final can = await androidImpl.canScheduleExactNotifications();
+    return can ?? true;
+  }
+
+  /// Exact izni varsa exact, yoksa inexact modu döner.
+  Future<AndroidScheduleMode> _scheduleMode() async {
+    return await _canScheduleExact()
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;
   }
 
   // ── Planlama ─────────────────────────────────────────────────────────────────
@@ -133,7 +211,7 @@ class NotificationService {
       body: '"${habit.name}" için zamanı geldi. İlmek at!',
       scheduledDate: scheduled,
       notificationDetails: _notifDetails,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: await _scheduleMode(),
       matchDateTimeComponents: DateTimeComponents.time,
     );
   }
@@ -154,14 +232,93 @@ class NotificationService {
       body: '"${habit.name}" — ${interval} saatlik periyodun geldi.',
       scheduledDate: nextSlot,
       notificationDetails: _notifDetails,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: await _scheduleMode(),
     );
+  }
+
+  // ── Akıllı Hatırlatıcı ───────────────────────────────────────────────────────
+
+  /// Periyoda göre akıllı hatırlatıcı planlar.
+  /// - Günlük / Haftalık: Her gün 23:00'de bildirim.
+  /// - Saatlik: Sonraki [_hourlySlotCount] slot başında bildirim.
+  ///
+  /// [habit.smartReminderEnabled] false ise hemen iptal eder.
+  Future<void> scheduleSmartReminder(Habit habit) async {
+    await _ensureInit();
+    // Önce mevcut akıllı bildirimleri temizle
+    await cancelSmartReminder(habit.id);
+
+    if (!habit.smartReminderEnabled || !habit.isActive || habit.isDeleted) {
+      return;
+    }
+
+    switch (habit.periodType) {
+      case PeriodType.daily:
+      case PeriodType.weekly:
+        await _scheduleSmartDaily(habit);
+      case PeriodType.hourly:
+        await _scheduleSmartHourlySlots(habit);
+    }
+  }
+
+  Future<void> _scheduleSmartDaily(Habit habit) async {
+    final id = _smartNotifId(habit.id);
+    final now = tz.TZDateTime.now(tz.local);
+    var scheduled = tz.TZDateTime(tz.local, now.year, now.month, now.day, 23, 0);
+    if (scheduled.isBefore(now)) {
+      scheduled = scheduled.add(const Duration(days: 1));
+    }
+    await _plugin.zonedSchedule(
+      id: id,
+      title: '⏰ Son 1 saat kaldı!',
+      body: '"${habit.name}" — Bugün tamamladın mı? Zinciri kırma!',
+      scheduledDate: scheduled,
+      notificationDetails: _smartNotifDetails,
+      androidScheduleMode: await _scheduleMode(),
+      matchDateTimeComponents: DateTimeComponents.time,
+    );
+  }
+
+  Future<void> _scheduleSmartHourlySlots(Habit habit) async {
+    final interval = habit.intervalHours ?? 1;
+    final now = tz.TZDateTime.now(tz.local);
+    final start = tz.TZDateTime.from(habit.startDate, tz.local);
+
+    // İlk slot (alışkanlık kurulduğundaki slot) atlanır; bir sonrakinden başla
+    var nextSlot = start;
+    while (!nextSlot.isAfter(now)) {
+      nextSlot = nextSlot.add(Duration(hours: interval));
+    }
+
+    final baseId = _smartNotifId(habit.id);
+    final mode = await _scheduleMode();
+    for (int i = 0; i < _hourlySlotCount; i++) {
+      final slotTime = nextSlot.add(Duration(hours: interval * i));
+      await _plugin.zonedSchedule(
+        id: baseId + i,
+        title: 'Yeni periyot başladı! ⏱️',
+        body: '"${habit.name}" — $interval saatlik periyodun geldi, ilmek at!',
+        scheduledDate: slotTime,
+        notificationDetails: _smartNotifDetails,
+        androidScheduleMode: mode,
+      );
+    }
+    debugPrint('[SmartNotif] ${habit.name}: $_hourlySlotCount slot planlandı.');
   }
 
   // ── İptal ────────────────────────────────────────────────────────────────────
 
   Future<void> cancelHabitReminder(String habitId) async =>
       _plugin.cancel(id: _notifId(habitId));
+
+  /// Akıllı hatırlatıcıları iptal eder (hem günlük hem saatlik slotlar).
+  Future<void> cancelSmartReminder(String habitId) async {
+    final baseId = _smartNotifId(habitId);
+    // Günlük (tek ID) ve saatlik slotlar (baseId … baseId+N-1)
+    for (int i = 0; i < _hourlySlotCount; i++) {
+      await _plugin.cancel(id: baseId + i);
+    }
+  }
 
   Future<void> cancelAll() => _plugin.cancelAll();
 
@@ -172,7 +329,12 @@ class NotificationService {
   }
 
   static int _notifId(String habitId) =>
-      habitId.hashCode.abs() % 2147483647;
+      habitId.hashCode.abs() % 100000000;
+
+  /// Akıllı hatırlatıcı için baz ID (kullanıcı hatırlatıcısıyla çakışmaz).
+  /// Saatlik slotlar: baseId, baseId+1, …, baseId+(_hourlySlotCount-1)
+  static int _smartNotifId(String habitId) =>
+      1000000000 + habitId.hashCode.abs() % 100000000;
 
   static void _onTap(NotificationResponse r) {
     debugPrint('[Notification] Tıklandı: ${r.payload}');

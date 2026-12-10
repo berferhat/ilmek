@@ -28,13 +28,15 @@ class HabitAdapter extends TypeAdapter<Habit> {
       bestStreak: fields[8] as int,
       completionDates: (fields[9] as List).cast<DateTime>(),
       isActive: fields[10] as bool,
+      deletedAt: fields[11] as DateTime?,
+      smartReminderEnabled: fields[12] as bool? ?? false,
     );
   }
 
   @override
   void write(BinaryWriter writer, Habit obj) {
     writer
-      ..writeByte(11)
+      ..writeByte(13)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -56,7 +58,11 @@ class HabitAdapter extends TypeAdapter<Habit> {
       ..writeByte(9)
       ..write(obj.completionDates)
       ..writeByte(10)
-      ..write(obj.isActive);
+      ..write(obj.isActive)
+      ..writeByte(11)
+      ..write(obj.deletedAt)
+      ..writeByte(12)
+      ..write(obj.smartReminderEnabled);
   }
 
   @override

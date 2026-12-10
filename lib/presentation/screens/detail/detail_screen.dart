@@ -126,9 +126,10 @@ class _DetailAppBar extends ConsumerWidget {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Alışkanlığı sil?'),
+        title: const Text('Çöp Kutusuna Taşı?'),
         content: Text(
-          '"${habit.name}" ve tüm geçmişi kalıcı olarak silinecek.',
+          '"${habit.name}" çöp kutusuna taşınacak. '
+          '30 gün içinde geri yükleyebilirsin.',
         ),
         actions: [
           TextButton(
@@ -140,7 +141,7 @@ class _DetailAppBar extends ConsumerWidget {
               backgroundColor: Theme.of(context).colorScheme.error,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sil'),
+            child: const Text('Taşı'),
           ),
         ],
       ),

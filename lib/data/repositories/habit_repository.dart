@@ -27,8 +27,9 @@ class HabitRepository {
     return habits;
   }
 
-  /// Yalnızca aktif alışkanlıkları döner.
-  List<Habit> getActive() => getAll().where((h) => h.isActive).toList();
+  /// Yalnızca aktif alışkanlıkları döner (silinmiş olanlar hariç).
+  List<Habit> getActive() =>
+      getAll().where((h) => h.isActive && !h.isDeleted).toList();
 
   /// Verilen [id]'ye sahip alışkanlığı döner; bulunamazsa null.
   Habit? getById(String id) {
@@ -64,12 +65,55 @@ class HabitRepository {
     await _box.put(habit.id, habit);
   }
 
+  /// Alışkanlığı çöp kutusuna taşır (soft delete). 30 gün sonra otomatik silinir.
+  Future<void> softDelete(String id) async {
+    final habit = getById(id);
+    if (habit == null) return;
+    await _box.put(
+      id,
+      habit.copyWith(isActive: false, deletedAt: DateTime.now()),
+    );
+    _cleanupOldDeleted();
+  }
+
+  /// Çöp kutusundaki alışkanlığı geri yükler.
+  Future<void> restore(String id) async {
+    final habit = getById(id);
+    if (habit == null) return;
+    if (getActive().length >= AppConstants.maxHabits) {
+      throw HabitLimitException(
+        'En fazla ${AppConstants.maxHabits} aktif alışkanlık olabilir.',
+      );
+    }
+    await _box.put(
+      id,
+      habit.copyWith(isActive: true, deletedAt: null),
+    );
+  }
+
   /// Alışkanlığı kalıcı olarak siler.
   Future<void> delete(String id) async {
     await _box.delete(id);
   }
 
-  /// Alışkanlığı silmek yerine pasif hâle getirir (soft delete).
+  /// Çöp kutusundaki tüm alışkanlıkları kalıcı olarak siler.
+  Future<void> emptyTrash() async {
+    final deleted = getDeleted();
+    for (final h in deleted) {
+      await _box.delete(h.id);
+    }
+  }
+
+  /// Silinmiş alışkanlıkları döner (30 gün dolmamış).
+  List<Habit> getDeleted() {
+    final cutoff = DateTime.now().subtract(const Duration(days: 30));
+    return _box.values
+        .where((h) => h.isDeleted && h.deletedAt!.isAfter(cutoff))
+        .toList()
+      ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
+  }
+
+  /// Alışkanlığı silmek yerine pasif hâle getirir (arşivle).
   Future<void> deactivate(String id) async {
     final habit = getById(id);
     if (habit == null) return;
@@ -87,6 +131,17 @@ class HabitRepository {
     final habit = getById(id);
     if (habit == null) return;
     await _box.put(id, habit.copyWith(isActive: true));
+  }
+
+  /// 30 günden eski silinmiş kayıtları temizler.
+  void _cleanupOldDeleted() {
+    final cutoff = DateTime.now().subtract(const Duration(days: 30));
+    final old = _box.values
+        .where((h) => h.isDeleted && h.deletedAt!.isBefore(cutoff))
+        .toList();
+    for (final h in old) {
+      _box.delete(h.id);
+    }
   }
 
   // ── Tamamlama ────────────────────────────────────────────────────────────────

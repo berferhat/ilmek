@@ -9,6 +9,7 @@ import '../../widgets/habit_card.dart';
 import '../../widgets/summary_card.dart';
 import '../add_habit/add_habit_screen.dart';
 import '../detail/detail_screen.dart';
+import '../trash/trash_screen.dart';
 
 /// Uygulamanın ana ekranı.
 ///
@@ -59,6 +60,8 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
       actions: [
+        // Çöp kutusu butonu
+        const _TrashButton(),
         // Tema değiştirme butonu
         IconButton(
           icon: Icon(themeNotifier.modeIcon),
@@ -143,6 +146,53 @@ class _HabitList extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) => DetailScreen(habitId: habitId),
       ),
+    );
+  }
+}
+
+// ── Çöp Kutusu Butonu ────────────────────────────────────────────────────────
+
+class _TrashButton extends ConsumerWidget {
+  const _TrashButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final deletedCount = ref.watch(deletedHabitsProvider).length;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.delete_outline_rounded),
+          tooltip: 'Çöp Kutusu',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const TrashScreen()),
+          ),
+        ),
+        if (deletedCount > 0)
+          Positioned(
+            right: 6,
+            top: 6,
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.error,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: Text(
+                  '$deletedCount',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onError,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

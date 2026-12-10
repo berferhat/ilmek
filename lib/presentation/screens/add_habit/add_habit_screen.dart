@@ -38,6 +38,7 @@ class _AddHabitScreenState extends ConsumerState<AddHabitScreen> {
   DateTime _startDate = DateTime.now();
   TimeOfDay? _reminderTime;
   bool _reminderEnabled = false;
+  bool _smartReminderEnabled = false;
   bool _isSaving = false;
 
   @override
@@ -87,6 +88,7 @@ class _AddHabitScreenState extends ConsumerState<AddHabitScreen> {
                 ? (_weeklyDays.toList()..sort())
                 : null,
             reminderTime: reminderDt,
+            smartReminderEnabled: _smartReminderEnabled,
           );
 
       if (!mounted) return;
@@ -126,6 +128,13 @@ class _AddHabitScreenState extends ConsumerState<AddHabitScreen> {
       ),
     );
   }
+
+  String _smartSubtitle(PeriodType p) => switch (p) {
+        PeriodType.hourly =>
+          'Her yeni periyot başladığında bildirim alırsın (ilk slot hariç)',
+        PeriodType.daily || PeriodType.weekly =>
+          'Günün son 1 saatinde (23:00) hatırlatma alırsın',
+      };
 
   // ── Tarih seçici ─────────────────────────────────────────────────────────────
 
@@ -291,6 +300,20 @@ class _AddHabitScreenState extends ConsumerState<AddHabitScreen> {
                       )
                     : const SizedBox.shrink(),
               ),
+            ),
+
+            const _Divider(),
+
+            // ── 6. Akıllı Hatırlatıcı ─────────────────────────────────────
+            FormSection(
+              title: 'Akıllı Hatırlatıcı',
+              subtitle: _smartSubtitle(_periodType),
+              trailing: Switch(
+                value: _smartReminderEnabled,
+                activeColor: cs.secondary,
+                onChanged: (v) => setState(() => _smartReminderEnabled = v),
+              ),
+              child: const SizedBox.shrink(),
             ),
 
             const _Divider(),

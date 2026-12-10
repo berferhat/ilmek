@@ -5,6 +5,8 @@ import '../../core/utils/streak_calculator.dart';
 import '../../data/models/habit.dart';
 import '../../data/models/period_type.dart';
 import '../../data/repositories/habit_repository.dart';
+import '../../services/notification_service.dart';
+import 'notification_provider.dart';
 
 // ── Repository Provider ──────────────────────────────────────────────────────
 
@@ -31,6 +33,9 @@ class HabitListNotifier extends Notifier<List<Habit>> {
     return _repo.getAll();
   }
 
+  NotificationService get _notif =>
+      ref.read(notificationServiceProvider);
+
   // ── CRUD ─────────────────────────────────────────────────────────────────────
 
   /// Yeni alışkanlık ekler ve state'i günceller.
@@ -42,6 +47,7 @@ class HabitListNotifier extends Notifier<List<Habit>> {
     int? intervalHours,
     List<int>? weeklyDays,
     DateTime? reminderTime,
+    bool smartReminderEnabled = false,
   }) async {
     final habit = Habit(
       id: const Uuid().v4(),
@@ -51,9 +57,12 @@ class HabitListNotifier extends Notifier<List<Habit>> {
       intervalHours: intervalHours,
       weeklyDays: weeklyDays,
       reminderTime: reminderTime,
+      smartReminderEnabled: smartReminderEnabled,
     );
     await _repo.add(habit);
     state = _repo.getAll();
+    await syncHabitNotification(_notif, habit);
+    await syncSmartReminder(_notif, habit);
   }
 
   /// Mevcut alışkanlığın düzenlenebilir alanlarını günceller.
@@ -65,6 +74,7 @@ class HabitListNotifier extends Notifier<List<Habit>> {
     int? intervalHours,
     List<int>? weeklyDays,
     DateTime? reminderTime,
+    bool? smartReminderEnabled,
   }) async {
     final habit = _repo.getById(id);
     if (habit == null) return;
@@ -76,14 +86,37 @@ class HabitListNotifier extends Notifier<List<Habit>> {
       intervalHours: intervalHours,
       weeklyDays: weeklyDays,
       reminderTime: reminderTime,
+      smartReminderEnabled: smartReminderEnabled,
     );
     await _repo.update(updated);
     state = _repo.getAll();
+    await syncHabitNotification(_notif, updated);
+    await syncSmartReminder(_notif, updated);
   }
 
-  /// Alışkanlığı tamamen siler.
+  /// Alışkanlığı çöp kutusuna taşır (geri alınabilir).
   Future<void> deleteHabit(String id) async {
+    await _repo.softDelete(id);
+    state = _repo.getAll();
+    await _notif.cancelHabitReminder(id);
+    await _notif.cancelSmartReminder(id);
+  }
+
+  /// Çöp kutusundaki alışkanlığı geri yükler.
+  Future<void> restoreHabit(String id) async {
+    await _repo.restore(id);
+    state = _repo.getAll();
+  }
+
+  /// Çöp kutusundaki alışkanlığı kalıcı olarak siler.
+  Future<void> permanentDeleteHabit(String id) async {
     await _repo.delete(id);
+    state = _repo.getAll();
+  }
+
+  /// Çöp kutusunu tamamen boşaltır.
+  Future<void> emptyTrash() async {
+    await _repo.emptyTrash();
     state = _repo.getAll();
   }
 
@@ -138,6 +171,13 @@ class HabitListNotifier extends Notifier<List<Habit>> {
 
     state = _repo.getAll();
 
+    // Saatlik habitlerde tamamlama sonrası akıllı bildirimleri yenile
+    if (habit.periodType == PeriodType.hourly &&
+        habit.smartReminderEnabled) {
+      final refreshed = _repo.getById(id);
+      if (refreshed != null) await syncSmartReminder(_notif, refreshed);
+    }
+
     return CompleteResult(
       newStreak: newStreak,
       isNewRecord: newBest > habit.bestStreak,
@@ -147,9 +187,22 @@ class HabitListNotifier extends Notifier<List<Habit>> {
 
 // ── Türetilmiş Provider'lar ──────────────────────────────────────────────────
 
-/// Yalnızca aktif alışkanlıklar (ev ekranı için).
+/// Yalnızca aktif alışkanlıklar (ev ekranı için). Silinmiş olanlar hariç.
 final activeHabitsProvider = Provider<List<Habit>>((ref) {
-  return ref.watch(habitListProvider).where((h) => h.isActive).toList();
+  return ref
+      .watch(habitListProvider)
+      .where((h) => h.isActive && !h.isDeleted)
+      .toList();
+});
+
+/// Çöp kutusundaki alışkanlıklar (son 30 gün).
+final deletedHabitsProvider = Provider<List<Habit>>((ref) {
+  final cutoff = DateTime.now().subtract(const Duration(days: 30));
+  return ref
+      .watch(habitListProvider)
+      .where((h) => h.isDeleted && h.deletedAt!.isAfter(cutoff))
+      .toList()
+    ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
 });
 
 /// Tek bir alışkanlık (detay ekranı için).

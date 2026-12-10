@@ -13,7 +13,9 @@ dependencies:
     sdk: flutter
 
   # State management (kod üreteci kullanmıyoruz, elle yazılan provider'lar)
-  flutter_riverpod: ^3.3.2
+  # 3.3.2'de ekran geçişlerinde "setState during build" regresyonu var (riverpod #4765),
+  # bu yüzden sorunsuz 3.2.1'e sabitlendi.
+  flutter_riverpod: 3.2.1
 
   # Yerel veri saklama (habit.g.dart elle yazıldı, generator gerekmez)
   hive: ^2.2.3
@@ -33,6 +35,17 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
+
+# Uygulama ikonu yapılandırması (flutter_launcher_icons)
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/logo.png"
+  min_sdk_android: 21
+  # Android 8+ uyarlanabilir (adaptive) ikon: krem zemin + logo
+  adaptive_icon_background: "#F5F0E8"
+  adaptive_icon_foreground: "assets/icon/logo.png"

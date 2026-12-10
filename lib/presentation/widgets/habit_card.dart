@@ -277,10 +277,10 @@ class _HabitCardState extends ConsumerState<HabitCard>
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Alışkanlığı sil?'),
+        title: const Text('Çöp Kutusuna Taşı?'),
         content: Text(
-          '"${widget.habit.name}" alışkanlığı ve tüm geçmişi '
-          'kalıcı olarak silinecek.',
+          '"${widget.habit.name}" çöp kutusuna taşınacak. '
+          '30 gün içinde geri yükleyebilirsin.',
         ),
         actions: [
           TextButton(
@@ -292,7 +292,7 @@ class _HabitCardState extends ConsumerState<HabitCard>
               backgroundColor: Theme.of(context).colorScheme.error,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sil'),
+            child: const Text('Taşı'),
           ),
         ],
       ),
@@ -409,21 +409,21 @@ class _DismissBackground extends StatelessWidget {
       ),
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.symmetric(horizontal: AppConstants.paddingL),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.delete_rounded, color: cs.onErrorContainer),
-          const SizedBox(height: 4),
-          Text(
-            'Sil',
-            style: TextStyle(
-              color: cs.onErrorContainer,
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
-            ),
+        child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.delete_outline_rounded, color: cs.onErrorContainer),
+              const SizedBox(height: 4),
+              Text(
+                'Çöp Kutusu',
+                style: TextStyle(
+                  color: cs.onErrorContainer,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
 }
@@ -465,37 +465,26 @@ class _OptionsSheet extends ConsumerWidget {
               },
             ),
             ListTile(
-              leading: Icon(Icons.delete_rounded, color: cs.error),
-              title: Text('Sil', style: TextStyle(color: cs.error)),
-              subtitle: const Text('Kalıcı olarak sil'),
-              onTap: () async {
+              leading: Icon(Icons.delete_outline_rounded, color: cs.error),
+              title: Text('Çöp Kutusuna Taşı',
+                  style: TextStyle(color: cs.error)),
+              subtitle: const Text('30 gün içinde geri alınabilir'),
+              onTap: () {
                 Navigator.pop(context);
-                final confirm = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Alışkanlığı sil?'),
-                    content: Text(
-                      '"${habit.name}" ve tüm geçmişi kalıcı olarak silinecek.',
+                ref
+                    .read(habitListProvider.notifier)
+                    .deleteHabit(habit.id);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('"${habit.name}" çöp kutusuna taşındı.'),
+                    action: SnackBarAction(
+                      label: 'Geri Al',
+                      onPressed: () => ref
+                          .read(habitListProvider.notifier)
+                          .restoreHabit(habit.id),
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('Vazgeç'),
-                      ),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                            backgroundColor: cs.error),
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('Sil'),
-                      ),
-                    ],
                   ),
                 );
-                if (confirm == true && context.mounted) {
-                  ref
-                      .read(habitListProvider.notifier)
-                      .deleteHabit(habit.id);
-                }
               },
             ),
           ],

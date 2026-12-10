@@ -15,10 +15,7 @@ final notificationPermissionProvider = FutureProvider<bool>((ref) async {
   return service.requestPermissions();
 });
 
-/// Bir alışkanlık tamamlandığında veya güncellendiğinde
-/// bildirimleri yeniden planlayan yardımcı fonksiyon.
-///
-/// Provider içinden veya doğrudan servis çağrısı olarak kullanılabilir.
+/// Kullanıcı tarafından belirlenen hatırlatıcıyı senkronize eder.
 Future<void> syncHabitNotification(
   NotificationService service,
   Habit habit,
@@ -28,4 +25,12 @@ Future<void> syncHabitNotification(
   } else {
     await service.scheduleHabitReminder(habit);
   }
+}
+
+/// Akıllı hatırlatıcıyı senkronize eder (aç/kapat + yeniden planla).
+Future<void> syncSmartReminder(
+  NotificationService service,
+  Habit habit,
+) async {
+  await service.scheduleSmartReminder(habit);
 }

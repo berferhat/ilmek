@@ -27,8 +27,9 @@ Future<void> main() async {
     Hive.openBox<dynamic>(AppConstants.settingsBoxName),
   ]);
 
-  // Bildirim servisi
+  // Bildirim servisi + izinler (bildirim & tam zamanlı alarm)
   await NotificationService.instance.initialize();
+  await NotificationService.instance.requestPermissions();
 
   runApp(
     const ProviderScope(

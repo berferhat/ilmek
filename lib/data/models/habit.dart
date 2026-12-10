@@ -51,6 +51,19 @@ class Habit extends HiveObject {
   @HiveField(10)
   bool isActive;
 
+  /// Çöp kutusuna taşındığı an. Null ise silinmemiş demektir.
+  /// 30 gün sonra otomatik olarak kalıcı silinir.
+  @HiveField(11)
+  DateTime? deletedAt;
+
+  /// Akıllı hatırlatıcı aktif mi?
+  /// - Günlük: 23:00'de bildirim gönderilir.
+  /// - Saatlik: Her yeni slot başlangıcında bildirim gönderilir.
+  @HiveField(12)
+  bool smartReminderEnabled;
+
+  bool get isDeleted => deletedAt != null;
+
   Habit({
     required this.id,
     required this.name,
@@ -63,6 +76,8 @@ class Habit extends HiveObject {
     this.bestStreak = 0,
     List<DateTime>? completionDates,
     this.isActive = true,
+    this.deletedAt,
+    this.smartReminderEnabled = false,
   })  : weeklyDays = weeklyDays ?? [],
         completionDates = completionDates ?? [];
 
@@ -90,6 +105,8 @@ class Habit extends HiveObject {
     int? bestStreak,
     List<DateTime>? completionDates,
     bool? isActive,
+    Object? deletedAt = _keep,
+    bool? smartReminderEnabled,
   }) {
     return Habit(
       id: id,
@@ -103,6 +120,8 @@ class Habit extends HiveObject {
       bestStreak: bestStreak ?? this.bestStreak,
       completionDates: completionDates ?? List.from(this.completionDates),
       isActive: isActive ?? this.isActive,
+      deletedAt: identical(deletedAt, _keep) ? this.deletedAt : deletedAt as DateTime?,
+      smartReminderEnabled: smartReminderEnabled ?? this.smartReminderEnabled,
     );
   }
 
@@ -110,3 +129,6 @@ class Habit extends HiveObject {
   String toString() =>
       'Habit(id: $id, name: $name, period: $periodType, streak: $streakCount)';
 }
+
+// copyWith içinde null ile "değiştirilmedi" arasındaki farkı belirtmek için sentinel
+const Object _keep = Object();
